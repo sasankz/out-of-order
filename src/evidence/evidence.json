@@ -1,0 +1,1836 @@
+{
+ "ranAt": "2026-12-25T16:56:33.303Z",
+ "tests": [
+  {
+   "id": "Access: has no accessibility violations",
+   "layer": "Access",
+   "title": "has no accessibility violations",
+   "rule": null,
+   "file": "tests/machine/access.spec.ts",
+   "code": "test('has no accessibility violations', async ({ machine, page }) => {\n  await machine.pick('Latte');\n  const { violations } = await new AxeBuilder({ page }).analyze();\n  expect(violations.map((violation) => violation.id)).toEqual([]);\n});"
+  },
+  {
+   "id": "Access: can be used with the keyboard alone",
+   "layer": "Access",
+   "title": "can be used with the keyboard alone",
+   "rule": null,
+   "file": "tests/machine/access.spec.ts",
+   "code": "test('can be used with the keyboard alone', async ({ machine, page }) => {\n  const tabTo = async (name: string) => {\n    for (let presses = 0; presses < 25; presses++) {\n      await page.keyboard.press('Tab');\n      if (await machine.button(name).evaluate((button) => button === document.activeElement)) return;\n    }\n    throw new Error(`Could not reach ${name} with Tab`);\n  };\n  await tabTo('Latte');\n  await page.keyboard.press('Enter');\n  await tabTo('Insert ₹500');\n  await page.keyboard.press('Space');\n  await tabTo('Order');\n  await page.keyboard.press('Enter');\n  await expect(machine.notice).toHaveText('Order 41 is ready');\n});"
+  },
+  {
+   "id": "API: prices an order from the menu",
+   "layer": "API",
+   "title": "prices an order from the menu",
+   "rule": 1,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('prices an order from the menu', rule(1), async ({ machine }) => {\n  const { body } = await machine.post({ key: 'a', items: ['latte', 'oat-milk'], paid: 500 });\n  expect(body.total).toBe(220);\n});"
+  },
+  {
+   "id": "API: refuses a sold-out item",
+   "layer": "API",
+   "title": "refuses a sold-out item",
+   "rule": 2,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('refuses a sold-out item', rule(2), async ({ machine }) => {\n  const { status } = await machine.post({ key: 'a', items: ['cold-brew'], paid: 500 });\n  expect(status).toBe(409);\n});"
+  },
+  {
+   "id": "API: applies one discount however many are sent",
+   "layer": "API",
+   "title": "applies one discount however many are sent",
+   "rule": 3,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('applies one discount however many are sent', rule(3), async ({ machine }) => {\n  const { body } = await machine.post({ key: 'a', items: ['latte'], discounts: 3, paid: 500 });\n  expect(body.total).toBe(150);\n});"
+  },
+  {
+   "id": "API: accepts a payment equal to the total",
+   "layer": "API",
+   "title": "accepts a payment equal to the total",
+   "rule": 4,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('accepts a payment equal to the total', rule(4), async ({ machine }) => {\n  const { status } = await machine.post({ key: 'a', items: ['cookie'], paid: 80 });\n  expect(status).toBe(201);\n});"
+  },
+  {
+   "id": "API: refuses a payment below the total",
+   "layer": "API",
+   "title": "refuses a payment below the total",
+   "rule": null,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('refuses a payment below the total', async ({ machine }) => {\n  const { status } = await machine.post({ key: 'a', items: ['cookie'], paid: 79 });\n  expect(status).toBe(402);\n});"
+  },
+  {
+   "id": "API: returns every item, repeats included",
+   "layer": "API",
+   "title": "returns every item, repeats included",
+   "rule": 5,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('returns every item, repeats included', rule(5), async ({ machine }) => {\n  const { body } = await machine.post({ key: 'a', items: ['cookie', 'cookie', 'mocha'], paid: 500 });\n  expect(body.served.length).toBe(3);\n});"
+  },
+  {
+   "id": "API: returns the same order when a request is repeated",
+   "layer": "API",
+   "title": "returns the same order when a request is repeated",
+   "rule": 6,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('returns the same order when a request is repeated', rule(6), async ({ machine }) => {\n  const first = await machine.post({ key: 'a', items: ['mocha'], paid: 500 });\n  const second = await machine.post({ key: 'a', items: ['mocha'], paid: 500 });\n  expect(second.body.number).toBe(first.body.number);\n});"
+  },
+  {
+   "id": "API: returns the money that was not spent",
+   "layer": "API",
+   "title": "returns the money that was not spent",
+   "rule": 7,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('returns the money that was not spent', rule(7), async ({ machine }) => {\n  const { body } = await machine.post({ key: 'a', items: ['espresso'], paid: 200 });\n  expect(body.change).toBe(80);\n});"
+  },
+  {
+   "id": "API: rejects requests that make no sense",
+   "layer": "API",
+   "title": "rejects requests that make no sense",
+   "rule": null,
+   "file": "tests/machine/api.spec.ts",
+   "code": "test('rejects requests that make no sense', async ({ machine }) => {\n  for (const nonsense of [{}, { key: 'a', items: [] }, { key: 'a', items: ['tea' as never] }, { key: 'a', items: ['mocha' as const], paid: -1 }]) {\n    const { status } = await machine.post(nonsense);\n    expect(status).toBe(400);\n  }\n});"
+  },
+  {
+   "id": "Screen: charges the price on every button",
+   "layer": "Screen",
+   "title": "charges the price on every button",
+   "rule": 1,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('charges the price on every button', rule(1), async ({ machine }) => {\n  let sum = 0;\n  for (const { name, price } of MENU.filter((item) => !item.soldOut)) {\n    await machine.pick(name);\n    sum += price;\n    await expect(machine.total).toHaveText(rupees(sum));\n  }\n});"
+  },
+  {
+   "id": "Screen: will not sell what is sold out",
+   "layer": "Screen",
+   "title": "will not sell what is sold out",
+   "rule": 2,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('will not sell what is sold out', rule(2), async ({ machine }) => {\n  await machine.pick('Cold brew');\n  await expect(machine.total).toHaveText('₹0');\n  await expect(machine.notice).toHaveText('Cold brew is sold out');\n});"
+  },
+  {
+   "id": "Screen: takes the loyalty discount once",
+   "layer": "Screen",
+   "title": "takes the loyalty discount once",
+   "rule": 3,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('takes the loyalty discount once', rule(3), async ({ machine }) => {\n  await machine.pick('Latte');\n  await machine.useLoyaltyCard();\n  await machine.useLoyaltyCard();\n  await expect(machine.total).toHaveText('₹150');\n});"
+  },
+  {
+   "id": "Screen: accepts the exact money",
+   "layer": "Screen",
+   "title": "accepts the exact money",
+   "rule": 4,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('accepts the exact money', rule(4), async ({ machine }) => {\n  await machine.pick('Croissant');\n  await machine.insert(100, 50);\n  await machine.order();\n  await expect(machine.notice).toHaveText('Order 41 is ready');\n  await expect(machine.change).toHaveText('No change');\n});"
+  },
+  {
+   "id": "Screen: asks for more when there is not enough money",
+   "layer": "Screen",
+   "title": "asks for more when there is not enough money",
+   "rule": null,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('asks for more when there is not enough money', async ({ machine }) => {\n  await machine.pick('Latte');\n  await machine.insert(100);\n  await machine.order();\n  await expect(machine.notice).toHaveText('Add ₹80 more');\n  await expect(machine.served).toHaveCount(0);\n});"
+  },
+  {
+   "id": "Screen: serves everything in the order, repeats included",
+   "layer": "Screen",
+   "title": "serves everything in the order, repeats included",
+   "rule": 5,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('serves everything in the order, repeats included', rule(5), async ({ machine }) => {\n  await machine.pick('Cookie', 'Cookie', 'Latte');\n  await machine.insert(500);\n  await machine.order();\n  await expect(machine.served).toHaveCount(3);\n  await expect(machine.served).toHaveText(['Cookie', 'Cookie', 'Latte']);\n});"
+  },
+  {
+   "id": "Screen: makes one order when Order is pressed twice",
+   "layer": "Screen",
+   "title": "makes one order when Order is pressed twice",
+   "rule": 6,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('makes one order when Order is pressed twice', rule(6), async ({ machine }) => {\n  await machine.pick('Mocha');\n  await machine.insert(500);\n  await machine.orderTwice();\n  await expect(machine.served).toHaveCount(1);\n});"
+  },
+  {
+   "id": "Screen: gives the right change",
+   "layer": "Screen",
+   "title": "gives the right change",
+   "rule": 7,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('gives the right change', rule(7), async ({ machine }) => {\n  await machine.pick('Latte', 'Cookie');\n  await machine.insert(500);\n  await machine.order();\n  await expect(machine.change).toHaveText('₹240');\n});"
+  },
+  {
+   "id": "Screen: gives all the money back on cancel",
+   "layer": "Screen",
+   "title": "gives all the money back on cancel",
+   "rule": 8,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('gives all the money back on cancel', rule(8), async ({ machine }) => {\n  await machine.pick('Espresso');\n  await machine.insert(100, 50);\n  await machine.cancel();\n  await expect(machine.change).toHaveText('₹150');\n  await expect(machine.total).toHaveText('₹0');\n});"
+  },
+  {
+   "id": "Screen: starts fresh for the next customer",
+   "layer": "Screen",
+   "title": "starts fresh for the next customer",
+   "rule": null,
+   "file": "tests/machine/screen.spec.ts",
+   "code": "test('starts fresh for the next customer', async ({ machine }) => {\n  await machine.pick('Espresso');\n  await machine.useLoyaltyCard();\n  await machine.insert(500);\n  await machine.order();\n  await expect(machine.notice).toHaveText('Order 41 is ready');\n  await machine.pick('Croissant');\n  await expect(machine.total).toHaveText('₹150');\n  await expect(machine.paid).toHaveText('₹0');\n  await expect(machine.served).toHaveCount(0);\n});"
+  },
+  {
+   "id": "Rules: the total is the sum of the marked prices",
+   "layer": "Rules",
+   "title": "the total is the sum of the marked prices",
+   "rule": 1,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('the total is the sum of the marked prices', async () => {\n  await fc.assert(fc.property(items, (order) => {\n    expect(rules.total(order, 0)).toBe(marked(order));\n  }));\n});"
+  },
+  {
+   "id": "Rules: nothing marked sold out can be sold",
+   "layer": "Rules",
+   "title": "nothing marked sold out can be sold",
+   "rule": 2,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('nothing marked sold out can be sold', () => {\n  for (const { id, soldOut } of MENU) expect(rules.canSell(id)).toBe(!soldOut);\n});"
+  },
+  {
+   "id": "Rules: no number of card presses gives a second discount",
+   "layer": "Rules",
+   "title": "no number of card presses gives a second discount",
+   "rule": 3,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('no number of card presses gives a second discount', async () => {\n  await fc.assert(fc.property(items, fc.integer({ min: 1, max: 20 }), (order, presses) => {\n    expect(rules.total(order, rules.discounts(presses))).toBe(rules.total(order, 0) - DISCOUNT);\n  }));\n});"
+  },
+  {
+   "id": "Rules: the exact total is enough and one rupee less is not",
+   "layer": "Rules",
+   "title": "the exact total is enough and one rupee less is not",
+   "rule": 4,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('the exact total is enough and one rupee less is not', async () => {\n  await fc.assert(fc.property(items, (order) => {\n    const total = marked(order);\n    expect(rules.enoughMoney(total, total)).toBe(true);\n    expect(rules.enoughMoney(total - 1, total)).toBe(false);\n  }));\n});"
+  },
+  {
+   "id": "Rules: what comes out is what was ordered",
+   "layer": "Rules",
+   "title": "what comes out is what was ordered",
+   "rule": 5,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('what comes out is what was ordered', async () => {\n  await fc.assert(fc.property(items, (order) => {\n    expect(rules.serve(order)).toEqual(order);\n  }));\n});"
+  },
+  {
+   "id": "Rules: repeating a request never makes a second order",
+   "layer": "Rules",
+   "title": "repeating a request never makes a second order",
+   "rule": 6,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('repeating a request never makes a second order', async () => {\n  await fc.assert(fc.property(items, fc.uuid(), (order, key) => {\n    const server = createServer(rules);\n    const send = () => server.placeOrder({ key, items: order, paid: 5000 }).body;\n    expect(send()).toEqual(send());\n  }));\n});"
+  },
+  {
+   "id": "Rules: the total and the change add up to what was paid",
+   "layer": "Rules",
+   "title": "the total and the change add up to what was paid",
+   "rule": 7,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('the total and the change add up to what was paid', async () => {\n  await fc.assert(fc.property(money, money, (total, extra) => {\n    expect(total + rules.change(total + extra, total)).toBe(total + extra);\n  }));\n});"
+  },
+  {
+   "id": "Rules: cancel refunds every rupee",
+   "layer": "Rules",
+   "title": "cancel refunds every rupee",
+   "rule": 8,
+   "file": "tests/logic/rules.test.ts",
+   "code": "test('cancel refunds every rupee', async () => {\n  await fc.assert(fc.property(money, (paid) => {\n    expect(rules.refund(paid)).toBe(paid);\n  }));\n});"
+  }
+ ],
+ "outcomes": {
+  "working": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 1478
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 1901
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 885
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 861
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 935
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 899
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 917
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 545
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 543
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 581
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 588
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1026
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 523
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 519
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2004
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 694
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 1934
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 1829
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 1896
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 624
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1893
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "wrong-price": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 824
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 1811
+   },
+   "API: prices an order from the menu": {
+    "ok": false,
+    "ms": 969,
+    "expected": "220",
+    "got": "230"
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 914
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 279
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 932
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 950
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 861
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 507
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 648
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 638
+   },
+   "Screen: charges the price on every button": {
+    "ok": false,
+    "ms": 3409,
+    "expected": "₹600",
+    "got": "₹610"
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 626
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 533
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2010
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 692
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 2038
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 1827
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 1984
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 525
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1728
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": false,
+    "ms": 5
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 2
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 2
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "sold-out": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 840
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 1910
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 824
+   },
+   "API: refuses a sold-out item": {
+    "ok": false,
+    "ms": 768,
+    "expected": "409",
+    "got": "201"
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 684
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 758
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 906
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 892
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 560
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 719
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 777
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1301
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": false,
+    "ms": 3321,
+    "expected": "₹0",
+    "got": "₹200"
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 635
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2175
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 664
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 2087
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 1959
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 1986
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 667
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1702
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 8
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": false,
+    "ms": 9
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 5
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "double-discount": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 889
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 2131
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 878
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 865
+   },
+   "API: applies one discount however many are sent": {
+    "ok": false,
+    "ms": 957,
+    "expected": "150",
+    "got": "90"
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 629
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 771
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 759
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 632
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 765
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 675
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1108
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 486
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": false,
+    "ms": 3098,
+    "expected": "₹150",
+    "got": "₹120"
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 1972
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 643
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 2153
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 2046
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 1818
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 558
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1708
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": false,
+    "ms": 4
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 7
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "exact-money": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 986
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 2126
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 772
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 834
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 902
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": false,
+    "ms": 755,
+    "expected": "201",
+    "got": "402"
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 994
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 1060
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 1032
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 870
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 861
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1472
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 981
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 1042
+   },
+   "Screen: accepts the exact money": {
+    "ok": false,
+    "ms": 3502,
+    "expected": "Order 41 is ready",
+    "got": "Add ₹0 more"
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 1039
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 2247
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 2045
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 2093
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 749
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1862
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": false,
+    "ms": 4
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 6
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "lost-item": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 981
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 2019
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 1017
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 977
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 791
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 399
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 1044
+   },
+   "API: returns every item, repeats included": {
+    "ok": false,
+    "ms": 757,
+    "expected": "3",
+    "got": "2"
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 1263
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 1094
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 830
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1553
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 907
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 897
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2612
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 1159
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": false,
+    "ms": 3844,
+    "expected": "3",
+    "got": "2"
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 2364
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 2166
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 631
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1824
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": false,
+    "ms": 5
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "double-order": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 1011
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 2069
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 599
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 777
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 774
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 567
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 820
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 556
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": false,
+    "ms": 646,
+    "expected": "41",
+    "got": "42"
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 671
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 659
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1352
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 776
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 903
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2132
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 640
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 1703
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": false,
+    "ms": 3242,
+    "expected": "1",
+    "got": "2"
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 2117
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 879
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1920
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 2
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 3
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": false,
+    "ms": 5
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 0
+   }
+  },
+  "short-change": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 1425
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 1817
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 559
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 607
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 1006
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 943
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 616
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 869
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 665
+   },
+   "API: returns the money that was not spent": {
+    "ok": false,
+    "ms": 698,
+    "expected": "80",
+    "got": "70"
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 778
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1274
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 665
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 609
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2205
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 869
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 2212
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 2156
+   },
+   "Screen: gives the right change": {
+    "ok": false,
+    "ms": 3396,
+    "expected": "₹240",
+    "got": "₹230"
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": true,
+    "ms": 677
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 2004
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 7
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 2
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 2
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": false,
+    "ms": 4
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": true,
+    "ms": 1
+   }
+  },
+  "kept-money": {
+   "Access: has no accessibility violations": {
+    "ok": true,
+    "ms": 1498
+   },
+   "Access: can be used with the keyboard alone": {
+    "ok": true,
+    "ms": 1917
+   },
+   "API: prices an order from the menu": {
+    "ok": true,
+    "ms": 770
+   },
+   "API: refuses a sold-out item": {
+    "ok": true,
+    "ms": 763
+   },
+   "API: applies one discount however many are sent": {
+    "ok": true,
+    "ms": 740
+   },
+   "API: accepts a payment equal to the total": {
+    "ok": true,
+    "ms": 1025
+   },
+   "API: refuses a payment below the total": {
+    "ok": true,
+    "ms": 647
+   },
+   "API: returns every item, repeats included": {
+    "ok": true,
+    "ms": 766
+   },
+   "API: returns the same order when a request is repeated": {
+    "ok": true,
+    "ms": 736
+   },
+   "API: returns the money that was not spent": {
+    "ok": true,
+    "ms": 577
+   },
+   "API: rejects requests that make no sense": {
+    "ok": true,
+    "ms": 628
+   },
+   "Screen: charges the price on every button": {
+    "ok": true,
+    "ms": 1325
+   },
+   "Screen: will not sell what is sold out": {
+    "ok": true,
+    "ms": 787
+   },
+   "Screen: takes the loyalty discount once": {
+    "ok": true,
+    "ms": 908
+   },
+   "Screen: accepts the exact money": {
+    "ok": true,
+    "ms": 2086
+   },
+   "Screen: asks for more when there is not enough money": {
+    "ok": true,
+    "ms": 813
+   },
+   "Screen: serves everything in the order, repeats included": {
+    "ok": true,
+    "ms": 2099
+   },
+   "Screen: makes one order when Order is pressed twice": {
+    "ok": true,
+    "ms": 1507
+   },
+   "Screen: gives the right change": {
+    "ok": true,
+    "ms": 1955
+   },
+   "Screen: gives all the money back on cancel": {
+    "ok": false,
+    "ms": 3097,
+    "expected": "₹150",
+    "got": "No change"
+   },
+   "Screen: starts fresh for the next customer": {
+    "ok": true,
+    "ms": 1939
+   },
+   "Rules: the total is the sum of the marked prices": {
+    "ok": true,
+    "ms": 7
+   },
+   "Rules: nothing marked sold out can be sold": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: no number of card presses gives a second discount": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: the exact total is enough and one rupee less is not": {
+    "ok": true,
+    "ms": 4
+   },
+   "Rules: what comes out is what was ordered": {
+    "ok": true,
+    "ms": 1
+   },
+   "Rules: repeating a request never makes a second order": {
+    "ok": true,
+    "ms": 2
+   },
+   "Rules: the total and the change add up to what was paid": {
+    "ok": true,
+    "ms": 0
+   },
+   "Rules: cancel refunds every rupee": {
+    "ok": false,
+    "ms": 7
+   }
+  }
+ },
+ "replays": {
+  "wrong-price": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/wrong-price-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/wrong-price-1.png",
+     "label": "Press Espresso",
+     "target": [
+      0.05333333333333334,
+      0.20153882575757576,
+      0.12793402777777776,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/wrong-price-2.png",
+     "label": "Press Latte",
+     "target": [
+      0.19215277777777778,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/wrong-price-3.png",
+     "label": "Press Mocha",
+     "target": [
+      0.33098958333333334,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/wrong-price-4.png",
+     "label": "Press Extra shot",
+     "target": [
+      0.05333333333333334,
+      0.38423295454545453,
+      0.12793402777777776,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/wrong-price-5.png",
+     "label": "Press Oat milk",
+     "target": [
+      0.19215277777777778,
+      0.38423295454545453,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/wrong-price-6.png",
+     "label": "Expected ₹600, got ₹610",
+     "target": [
+      0.6133333333333333,
+      0.20153882575757576,
+      0.3333333333333333,
+      0.23773674242424242
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "sold-out": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/sold-out-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/sold-out-1.png",
+     "label": "Press Cold brew",
+     "target": [
+      0.4698263888888889,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/sold-out-2.png",
+     "label": "Expected ₹0, got ₹200",
+     "target": [
+      0.6133333333333333,
+      0.20153882575757576,
+      0.3333333333333333,
+      0.23773674242424242
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "double-discount": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/double-discount-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/double-discount-1.png",
+     "label": "Press Latte",
+     "target": [
+      0.19215277777777778,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/double-discount-2.png",
+     "label": "Use the loyalty card",
+     "target": [
+      0.6133333333333333,
+      0.5816524621212121,
+      0.3333333333333333,
+      0.06235795454545454
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/double-discount-3.png",
+     "label": "Use the loyalty card",
+     "target": [
+      0.6133333333333333,
+      0.5816524621212121,
+      0.3333333333333333,
+      0.06235795454545454
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/double-discount-4.png",
+     "label": "Expected ₹150, got ₹120",
+     "target": [
+      0.6133333333333333,
+      0.20153882575757576,
+      0.3333333333333333,
+      0.23773674242424242
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "exact-money": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/exact-money-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/exact-money-1.png",
+     "label": "Press Croissant",
+     "target": [
+      0.05333333333333334,
+      0.5669270833333333,
+      0.12793402777777776,
+      0.16787405303030303
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/exact-money-2.png",
+     "label": "Insert ₹100",
+     "target": [
+      0.7680729166666667,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/exact-money-3.png",
+     "label": "Insert ₹50",
+     "target": [
+      0.6819965277777778,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/exact-money-4.png",
+     "label": "Press Order",
+     "target": [
+      0.6133333333333333,
+      0.6599195075757576,
+      0.19793402777777777,
+      0.07476325757575758
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/exact-money-5.png",
+     "label": "Expected Order 41 is ready, got Add ₹0 more",
+     "target": [
+      0.6133333333333333,
+      0.20153882575757576,
+      0.3333333333333333,
+      0.23773674242424242
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "lost-item": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/lost-item-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/lost-item-1.png",
+     "label": "Press Cookie",
+     "target": [
+      0.19215277777777778,
+      0.5669270833333333,
+      0.12795138888888888,
+      0.16787405303030303
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/lost-item-2.png",
+     "label": "Press Cookie",
+     "target": [
+      0.19215277777777778,
+      0.5669270833333333,
+      0.12795138888888888,
+      0.16787405303030303
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/lost-item-3.png",
+     "label": "Press Latte",
+     "target": [
+      0.19215277777777778,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/lost-item-4.png",
+     "label": "Insert ₹500",
+     "target": [
+      0.8541493055555556,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/lost-item-5.png",
+     "label": "Press Order",
+     "target": [
+      0.6133333333333333,
+      0.6599195075757576,
+      0.19793402777777777,
+      0.07476325757575758
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/lost-item-6.png",
+     "label": "Expected 3, got 2",
+     "target": [
+      0.05333333333333334,
+      0.7560132575757575,
+      0.5444444444444444,
+      0.1696969696969697
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "double-order": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/double-order-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/double-order-1.png",
+     "label": "Press Mocha",
+     "target": [
+      0.33098958333333334,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/double-order-2.png",
+     "label": "Insert ₹500",
+     "target": [
+      0.8541493055555556,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/double-order-3.png",
+     "label": "Press Order twice",
+     "target": [
+      0.6133333333333333,
+      0.6599195075757576,
+      0.19793402777777777,
+      0.07476325757575758
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/double-order-4.png",
+     "label": "Expected 1, got 2",
+     "target": [
+      0.05333333333333334,
+      0.7560132575757575,
+      0.5444444444444444,
+      0.1696969696969697
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "short-change": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/short-change-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/short-change-1.png",
+     "label": "Press Latte",
+     "target": [
+      0.19215277777777778,
+      0.20153882575757576,
+      0.12795138888888888,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/short-change-2.png",
+     "label": "Press Cookie",
+     "target": [
+      0.19215277777777778,
+      0.5669270833333333,
+      0.12795138888888888,
+      0.16787405303030303
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/short-change-3.png",
+     "label": "Insert ₹500",
+     "target": [
+      0.8541493055555556,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/short-change-4.png",
+     "label": "Press Order",
+     "target": [
+      0.6133333333333333,
+      0.6599195075757576,
+      0.19793402777777777,
+      0.07476325757575758
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/short-change-5.png",
+     "label": "Expected ₹240, got ₹230",
+     "target": [
+      0.6133333333333333,
+      0.7560132575757575,
+      0.3333333333333333,
+      0.1696969696969697
+     ],
+     "ok": false
+    }
+   ]
+  },
+  "kept-money": {
+   "width": 900,
+   "height": 660,
+   "frames": [
+    {
+     "src": "replays/kept-money-0.png",
+     "label": "Open the machine",
+     "target": null,
+     "ok": true
+    },
+    {
+     "src": "replays/kept-money-1.png",
+     "label": "Press Espresso",
+     "target": [
+      0.05333333333333334,
+      0.20153882575757576,
+      0.12793402777777776,
+      0.16785037878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/kept-money-2.png",
+     "label": "Insert ₹100",
+     "target": [
+      0.7680729166666667,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/kept-money-3.png",
+     "label": "Insert ₹50",
+     "target": [
+      0.6819965277777778,
+      0.47244318181818185,
+      0.07829861111111111,
+      0.06013257575757576
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/kept-money-4.png",
+     "label": "Press Cancel",
+     "target": [
+      0.8229340277777778,
+      0.6599195075757576,
+      0.12373263888888889,
+      0.07488162878787878
+     ],
+     "ok": true
+    },
+    {
+     "src": "replays/kept-money-5.png",
+     "label": "Expected ₹150, got No change",
+     "target": [
+      0.6133333333333333,
+      0.7560132575757575,
+      0.3333333333333333,
+      0.1696969696969697
+     ],
+     "ok": false
+    }
+   ]
+  }
+ }
+}
